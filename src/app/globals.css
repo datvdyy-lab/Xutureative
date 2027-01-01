@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f3efe6;
+  --foreground: #12202b;
+  --ink: #12202b;
+  --ink-soft: #3d4d5c;
+  --teal: #0f6e6b;
+  --teal-deep: #0b5553;
+  --teal-soft: #d7efed;
+  --gold: #a67c2d;
+  --gold-soft: #f6edd4;
+  --rose: #9f3a3a;
+  --rose-soft: #f8e6e4;
+  --paper: #fffdf8;
+  --line: #ddd4c4;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-rose: var(--rose);
+  --color-rose-soft: var(--rose-soft);
+  --color-paper: var(--paper);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-jetbrains);
+}
+
+html,
+body {
+  background: var(--background);
+  color: var(--foreground);
+  color-scheme: light;
+}
+
+body {
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.font-mono {
+  font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+}
+
+.desk-bg {
+  background-color: #f3efe6;
+  background-image:
+    radial-gradient(circle at 8% 0%, rgba(15, 110, 107, 0.12), transparent 32%),
+    radial-gradient(circle at 92% 4%, rgba(166, 124, 45, 0.14), transparent 28%),
+    linear-gradient(rgba(18, 32, 43, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(18, 32, 43, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 28px 28px, 28px 28px;
+}
+
+.desk-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgba(18, 32, 43, 0.04);
+}
+
+.desk-rule {
+  height: 3px;
+  background: linear-gradient(90deg, var(--teal), var(--gold), var(--rose));
+}
