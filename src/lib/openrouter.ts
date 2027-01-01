@@ -5,7 +5,7 @@ import {
   REQUEST_TIMEOUT_MS,
 } from "@/lib/constants";
 import { parseJsonObject } from "@/lib/json";
-import type { ApiMeta } from "@/types/game";
+import type { GameMeta } from "@/types/game";
 
 export class ModelError extends Error {
   constructor(message: string) {
@@ -23,13 +23,11 @@ export function hasApiKey(): boolean {
   return Boolean(readApiKey());
 }
 
-export function mockMeta(): ApiMeta {
+export function mockMeta(): GameMeta {
   return {
-    model: null,
-    usedFallback: false,
+    modelUsed: null,
+    fallbackTriggered: false,
     mock: true,
-    primaryModel: PRIMARY_MODEL,
-    fallbackModel: FALLBACK_MODEL,
   };
 }
 
@@ -112,17 +110,15 @@ async function completeOnce(
 export async function completeJson(
   system: string,
   user: string,
-): Promise<{ data: Record<string, unknown>; meta: ApiMeta }> {
+): Promise<{ data: Record<string, unknown>; meta: GameMeta }> {
   try {
     const data = await completeOnce(PRIMARY_MODEL, system, user);
     return {
       data,
       meta: {
-        model: PRIMARY_MODEL,
-        usedFallback: false,
+        modelUsed: PRIMARY_MODEL,
+        fallbackTriggered: false,
         mock: false,
-        primaryModel: PRIMARY_MODEL,
-        fallbackModel: FALLBACK_MODEL,
       },
     };
   } catch {
@@ -130,11 +126,9 @@ export async function completeJson(
     return {
       data,
       meta: {
-        model: FALLBACK_MODEL,
-        usedFallback: true,
+        modelUsed: FALLBACK_MODEL,
+        fallbackTriggered: true,
         mock: false,
-        primaryModel: PRIMARY_MODEL,
-        fallbackModel: FALLBACK_MODEL,
       },
     };
   }

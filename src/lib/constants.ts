@@ -1,6 +1,6 @@
 import type { Difficulty, WealthTier } from "@/types/game";
 
-export const STORAGE_KEY = "xutureative.session.v1";
+export const STORAGE_KEY = "xutureative.session.v2";
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 export const PRIMARY_MODEL = "z-ai/glm-5.3";
 export const FALLBACK_MODEL = "nvidia/nemotron-3.5-lightning";
@@ -10,27 +10,35 @@ export const REQUEST_TIMEOUT_MS = 45_000;
 
 export const WEALTH_TIERS: Record<
   WealthTier,
-  { label: string; capital: number; blurb: string }
+  { label: string; min: number; max: number; capital: number; blurb: string }
 > = {
   regular: {
     label: "Regular",
-    capital: 2_400_000,
-    blurb: "A private office with a real but finite runway.",
+    min: 250_000,
+    max: 2_500_000,
+    capital: 850_000,
+    blurb: "A working fortune. Enough to start, not enough to ignore cash.",
   },
   rich: {
     label: "Rich",
-    capital: 48_000_000,
-    blurb: "Family capital, a small staff, and room to place bets.",
+    min: 5_000_000,
+    max: 50_000_000,
+    capital: 18_000_000,
+    blurb: "Family or founder capital, with staff and a real book.",
   },
   wealthy: {
     label: "Wealthy",
-    capital: 620_000_000,
-    blurb: "Institutional scale, with boards, lenders, and public scrutiny.",
+    min: 100_000_000,
+    max: 999_000_000,
+    capital: 240_000_000,
+    blurb: "Institutional scale. Boards, lenders, and public scrutiny.",
   },
   top_class: {
     label: "Top Class",
-    capital: 8_400_000_000,
-    blurb: "Sovereign-adjacent reach. Obstacles stay real, not theatrical.",
+    min: 1_000_000_000,
+    max: 50_000_000_000,
+    capital: 4_500_000_000,
+    blurb: "Sovereign-adjacent reach. Obstacles stay real.",
   },
 };
 

@@ -1,8 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { formatMoney } from "@/lib/format";
+import {
+  Banknote,
+  Clock3,
+  Landmark,
+  Shield,
+  Sparkles,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { Badge, deltaTone, riskTone } from "@/components/ui";
+import { formatDate, formatMoney } from "@/lib/format";
 import type { GameState, TurnAction } from "@/types/game";
+
+const STATS = [
+  { key: "netWorth", label: "Net worth", icon: Wallet, accent: "border-l-teal" },
+  { key: "peakNetWorth", label: "Peak net worth", icon: TrendingUp, accent: "border-l-gold" },
+  { key: "cash", label: "Cash", icon: Banknote, accent: "border-l-teal" },
+  { key: "influenceScore", label: "Influence Score", icon: Landmark, accent: "border-l-gold" },
+  { key: "risk", label: "Risk", icon: Shield, accent: "border-l-rose" },
+  { key: "reputation", label: "Reputation", icon: Users, accent: "border-l-teal" },
+  { key: "stability", label: "Stability", icon: Sparkles, accent: "border-l-gold" },
+  { key: "timeElapsed", label: "Time elapsed", icon: Clock3, accent: "border-l-ink" },
+] as const;
 
 export function CommandCenter({
   state,
@@ -14,102 +36,127 @@ export function CommandCenter({
   onAct: (action: TurnAction) => void;
 }) {
   const [order, setOrder] = useState("");
+  const report = state.latestReport;
+  const values: Record<(typeof STATS)[number]["key"], string> = {
+    netWorth: formatMoney(state.netWorth),
+    peakNetWorth: formatMoney(state.peakNetWorth),
+    cash: formatMoney(state.cash),
+    influenceScore: String(state.influenceScore),
+    risk: state.risk,
+    reputation: String(state.reputation),
+    stability: String(state.stability),
+    timeElapsed: state.timeElapsed,
+  };
 
   return (
     <div className="grid gap-4">
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Net worth" value={formatMoney(state.stats.netWorth)} />
-        <Stat label="Cash" value={formatMoney(state.stats.cash)} />
-        <Stat label="Influence" value={String(state.stats.influenceScore)} />
-        <Stat label="Risk" value={String(state.stats.risk)} />
-        <Stat label="Reputation" value={String(state.stats.reputation)} />
-        <Stat label="Stability" value={String(state.stats.stability)} />
-        <Stat label="Public standing" value={String(state.stats.publicStanding)} />
-        <Stat label="Monthly revenue" value={formatMoney(state.stats.monthlyRevenue)} />
+        {STATS.map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <div key={stat.key} className={`desk-card rounded-2xl border-l-4 px-4 py-3 ${stat.accent}`}>
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-ink-soft">{stat.label}</p>
+                <Icon className="h-3.5 w-3.5 text-teal" />
+              </div>
+              <p className="mt-1 font-mono text-lg tracking-tight">{values[stat.key]}</p>
+            </div>
+          );
+        })}
       </section>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-zinc-500">
-          Situation
-        </p>
-        <p className="mt-3 text-sm leading-6 text-zinc-800">{state.situation}</p>
-        <div className="mt-5 border-t border-zinc-200 pt-4">
-          <p className="text-xs font-medium uppercase tracking-[0.16em] text-zinc-500">
-            Latest outcome
+      <section className="desk-card rounded-2xl border-t-4 border-t-teal p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-teal">
+            Newspaper briefing
           </p>
-          <p className="mt-3 text-sm leading-6 text-zinc-800">{state.latestOutcome}</p>
+          <Badge className={riskTone(state.risk)}>Risk {state.risk}</Badge>
+        </div>
+        <h2 className="mt-3 text-2xl font-medium tracking-tight">{report.headline}</h2>
+        <p className="mt-2 font-mono text-xs text-ink-soft">
+          {formatDate(state.date)} · {state.timeElapsed} elapsed
+        </p>
+        <p className="mt-4 text-sm leading-6 text-ink">{report.summary}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {report.deltas.map((delta) => (
+            <Badge key={`${delta.label}-${delta.value}`} className={deltaTone(delta.direction)}>
+              {delta.label} {delta.value}
+            </Badge>
+          ))}
+        </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
+          {report.sections.map((section, index) => (
+            <article
+              key={section.title}
+              className={`rounded-xl border border-[#ddd4c4] bg-[#f7f3ea] p-3 border-l-4 ${
+                index === 0 ? "border-l-teal" : index === 1 ? "border-l-gold" : "border-l-rose"
+              }`}
+            >
+              <h3 className="text-sm font-medium">{section.title}</h3>
+              <p className="mt-2 text-sm leading-6 text-ink-soft">{section.body}</p>
+            </article>
+          ))}
         </div>
       </section>
 
       <section>
-        <div className="mb-3 flex items-end justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-zinc-500">
-              Courses of action
-            </p>
-            <p className="mt-1 text-sm text-zinc-500">Exactly four options from the desk.</p>
-          </div>
-        </div>
-        <div className="grid gap-3 md:grid-cols-2">
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">
+          Courses of action
+        </p>
+        <p className="mt-1 text-sm text-ink-soft">Exactly four options from the desk.</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
           {state.options.slice(0, 4).map((option) => (
             <button
               key={option.id}
               type="button"
-              disabled={busy || state.status !== "active"}
+              disabled={busy || state.status !== "playing"}
               onClick={() => onAct({ type: "option", optionId: option.id })}
-              className="rounded-2xl border border-zinc-200 bg-white p-4 text-left transition hover:border-zinc-400 disabled:opacity-60"
+              className={`desk-card rounded-2xl border-l-4 p-4 text-left hover:border-teal disabled:opacity-60 ${
+                option.riskTag === "Low"
+                  ? "border-l-teal"
+                  : option.riskTag === "Medium"
+                    ? "border-l-gold"
+                    : option.riskTag === "High"
+                      ? "border-l-[#8a4b12]"
+                      : "border-l-rose"
+              }`}
             >
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-sm font-medium">{option.title}</h3>
-                <span className="font-mono text-[11px] uppercase text-zinc-500">
-                  {option.projectedRisk}
-                </span>
+                <Badge className={riskTone(option.riskTag)}>{option.riskTag}</Badge>
               </div>
-              <p className="mt-2 text-sm leading-6 text-zinc-600">{option.summary}</p>
-              <p className="mt-3 font-mono text-[11px] uppercase tracking-wide text-zinc-400">
-                {option.posture}
-              </p>
+              <p className="mt-2 text-sm leading-6 text-ink-soft">{option.description}</p>
             </button>
           ))}
         </div>
       </section>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-zinc-500">
+      <section className="desk-card rounded-2xl border-l-4 border-l-gold p-5">
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">
           Custom executive order
         </p>
-        <p className="mt-2 text-sm text-zinc-500">
-          Write the order in plain language. Text in parentheses is treated as a
-          meta or rule modifier, for example timing, secrecy, or legal constraint.
+        <p className="mt-2 text-sm text-ink-soft">
+          Text in parentheses is treated as a meta or rule modifier.
         </p>
         <textarea
           value={order}
           onChange={(event) => setOrder(event.target.value)}
           rows={4}
           placeholder="Stabilize the Santos lane this month (quietly, through counsel)."
-          className="mt-3 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm outline-none focus:border-zinc-400"
+          className="mt-3 w-full rounded-xl border border-[#ddd4c4] bg-[#f7f3ea] px-3 py-3 text-sm outline-none focus:border-teal"
         />
         <button
           type="button"
-          disabled={busy || !order.trim() || state.status !== "active"}
+          disabled={busy || !order.trim() || state.status !== "playing"}
           onClick={() => {
             onAct({ type: "custom", text: order.trim() });
             setOrder("");
           }}
-          className="mt-3 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white disabled:bg-zinc-300"
+          className="mt-3 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white disabled:bg-[#cfc6b6]"
         >
           Issue order
         </button>
       </section>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-3">
-      <p className="text-xs text-zinc-500">{label}</p>
-      <p className="mt-1 font-mono text-lg tracking-tight">{value}</p>
     </div>
   );
 }

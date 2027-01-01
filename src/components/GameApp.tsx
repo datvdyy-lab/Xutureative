@@ -7,6 +7,7 @@ import { CommandCenter } from "@/components/CommandCenter";
 import { EndReport } from "@/components/EndReport";
 import { StartScreen } from "@/components/StartScreen";
 import { WorldMap } from "@/components/WorldMap";
+import { Badge, DeskMark, riskTone } from "@/components/ui";
 import { formatDate, formatMoney, titleCase } from "@/lib/format";
 import {
   clearSession,
@@ -41,15 +42,9 @@ export function GameApp() {
   const session = useMemo(() => parseSession(raw), [raw]);
   const state = session?.state ?? null;
   const report = session?.report ?? null;
-  const meta = session?.meta ?? null;
   const [tab, setTab] = useState<Tab>("command");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const statusLabel = useMemo(() => {
-    if (!state) return "";
-    return titleCase(state.status);
-  }, [state]);
 
   async function start(request: InitRequest) {
     setBusy(true);
@@ -62,7 +57,7 @@ export function GameApp() {
       });
       const payload = (await response.json()) as InitResponse & { error?: string };
       if (!response.ok) throw new Error(payload.error || "Could not open the desk");
-      saveSession(payload.state, null, payload.meta);
+      saveSession(payload.state, null);
       setTab("command");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open the desk");
@@ -82,7 +77,7 @@ export function GameApp() {
       });
       const payload = (await response.json()) as EndResponse & { error?: string };
       if (!response.ok) throw new Error(payload.error || "Could not close the desk");
-      saveSession(payload.state, payload.report, payload.meta);
+      saveSession(payload.state, payload.report);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not close the desk");
     } finally {
@@ -102,7 +97,7 @@ export function GameApp() {
       });
       const payload = (await response.json()) as TurnResponse & { error?: string };
       if (!response.ok) throw new Error(payload.error || "Turn failed");
-      saveSession(payload.state, null, payload.meta);
+      saveSession(payload.state, null);
       if (payload.state.status === "dead") {
         await finish(payload.state, "dead");
       }
@@ -121,7 +116,7 @@ export function GameApp() {
 
   if (!hydrated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f7f5] text-sm text-zinc-500">
+      <div className="desk-bg flex min-h-screen items-center justify-center text-sm text-ink-soft">
         Restoring the desk
       </div>
     );
@@ -136,26 +131,30 @@ export function GameApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f7f5] text-zinc-950">
-      <header className="border-b border-zinc-200 bg-white">
+    <div className="desk-bg min-h-screen text-ink">
+      <div className="desk-rule" />
+      <header className="border-b border-[#ddd4c4] bg-paper/90">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div>
-            <p className="text-sm font-medium tracking-tight">Xutureative</p>
-            <p className="text-xs text-zinc-500">
-              {state.player.empireName} · {state.player.name}
-            </p>
+          <div className="flex items-center gap-3">
+            <DeskMark />
+            <div>
+              <p className="text-sm font-medium tracking-tight">Xutureative</p>
+              <p className="text-xs text-ink-soft">
+                {state.company?.name ?? "Private desk"} · {state.name}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-zinc-600">
-            <span>{formatDate(state.date)}</span>
-            <span>{statusLabel}</span>
-            <span>{formatMoney(state.stats.netWorth)}</span>
-            <span>Risk {state.stats.risk}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge className="border-[#ddd4c4] bg-[#f7f3ea] text-ink-soft">{formatDate(state.date)}</Badge>
+            <Badge className="border-teal/25 bg-teal-soft text-teal">{titleCase(state.status)}</Badge>
+            <Badge className="border-gold/25 bg-gold-soft text-gold">{formatMoney(state.netWorth)}</Badge>
+            <Badge className={riskTone(state.risk)}>Risk {state.risk}</Badge>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={reset}
-              className="rounded-lg border border-zinc-200 px-3 py-2 text-xs text-zinc-600"
+              className="rounded-lg border border-[#ddd4c4] bg-paper px-3 py-2 text-xs text-ink-soft"
             >
               Reset
             </button>
@@ -163,7 +162,7 @@ export function GameApp() {
               type="button"
               disabled={busy}
               onClick={() => finish(state, state.status === "dead" ? "dead" : "ended")}
-              className="rounded-lg bg-zinc-950 px-3 py-2 text-xs font-medium text-white disabled:bg-zinc-300"
+              className="rounded-lg bg-ink px-3 py-2 text-xs font-medium text-white disabled:bg-[#cfc6b6]"
             >
               End Simulation
             </button>
@@ -175,14 +174,19 @@ export function GameApp() {
             <TabButton active={tab === "command"} onClick={() => setTab("command")} icon={<ScrollText className="h-3.5 w-3.5 shrink-0" />} label="Command Center" />
             <TabButton active={tab === "achievements"} onClick={() => setTab("achievements")} icon={<Trophy className="h-3.5 w-3.5 shrink-0" />} label="Achievements" />
           </nav>
-          <MetaNote meta={meta} busy={busy} />
+          <MetaNote meta={state.meta} busy={busy} />
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-6">
         {error ? (
-          <p className="mb-4 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700">
+          <p className="mb-4 rounded-lg border border-rose/30 bg-rose-soft px-3 py-2 text-sm text-rose">
             {error}
+          </p>
+        ) : null}
+        {state.status === "dead" && state.deathReason ? (
+          <p className="mb-4 rounded-lg border border-rose/30 bg-rose-soft px-3 py-2 text-sm text-rose">
+            {state.deathReason}
           </p>
         ) : null}
         {tab === "map" ? <WorldMap state={state} /> : null}
@@ -211,7 +215,7 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={`inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm ${
-        active ? "bg-zinc-950 text-white" : "text-zinc-600 hover:bg-white"
+        active ? "bg-teal text-white" : "text-ink-soft hover:bg-paper"
       }`}
     >
       {icon}
@@ -224,22 +228,21 @@ function MetaNote({
   meta,
   busy,
 }: {
-  meta: { mock: boolean; usedFallback: boolean; model: string | null } | null;
+  meta: GameState["meta"];
   busy: boolean;
 }) {
   if (busy) {
-    return <p className="font-mono text-[11px] text-zinc-400">Desk working</p>;
+    return <p className="font-mono text-[11px] text-gold">Desk working</p>;
   }
-  if (!meta) return null;
   if (meta.mock) {
-    return <p className="font-mono text-[11px] text-zinc-400">Offline desk · sample outcomes</p>;
+    return <p className="font-mono text-[11px] text-gold">Offline desk · sample outcomes</p>;
   }
-  if (meta.usedFallback) {
+  if (meta.fallbackTriggered) {
     return (
-      <p className="font-mono text-[11px] text-zinc-400">
-        Fallback model · {meta.model}
+      <p className="font-mono text-[11px] text-rose">
+        Fallback model · {meta.modelUsed}
       </p>
     );
   }
-  return <p className="font-mono text-[11px] text-zinc-400">{meta.model}</p>;
+  return <p className="font-mono text-[11px] text-teal">{meta.modelUsed}</p>;
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { mockEnd } from "@/lib/mock";
 import { completeJson, hasApiKey, mockMeta } from "@/lib/openrouter";
 import { SYSTEM_PROMPT, endUserPrompt } from "@/lib/prompts";
-import { normalizeEndReport, normalizeGameState } from "@/lib/state";
+import { attachMeta, normalizeEndReport, normalizeGameState } from "@/lib/state";
 import type { EndRequest, EndResponse } from "@/types/game";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +18,11 @@ export async function POST(request: Request) {
     current.status = reason === "dead" || current.status === "dead" ? "dead" : "ended";
 
     if (!hasApiKey()) {
+      const meta = mockMeta();
       const payload: EndResponse = {
         report: mockEnd(current, reason),
-        state: current,
-        meta: mockMeta(),
+        state: attachMeta(current, meta),
+        meta,
       };
       return NextResponse.json(payload);
     }
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
     );
     const payload: EndResponse = {
       report: normalizeEndReport(data, current),
-      state: current,
+      state: attachMeta(current, meta),
       meta,
     };
     return NextResponse.json(payload);

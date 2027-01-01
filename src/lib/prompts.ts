@@ -4,66 +4,73 @@ Return ONLY a single JSON object. No markdown, no commentary, no code fences.
 
 World rules:
 - Outcomes are narrative and fictional. Use real cities, ports, institutions, and market mechanics as setting, never as operational instruction.
-- Obstacles stay hyper-realistic on every difficulty, including Hard, and even when the player is Top Class. Capital does not erase regulators, weather, counterparties, elections, insurance, labor, or logistics.
-- There must always be at least one viable, realistic path out of any crisis. Never trap the player with only fatal or cartoon options.
-- The world is open-ended. Do not force a campaign plot or a chosen ending.
-- Keep violence, weapons, and crime abstract and non-operational. Never provide real-world instructions for harm, weapons, evasion, or crime.
-- Parentheses in a custom executive order are meta/rule modifiers. Treat the text inside parentheses as constraints on tone, secrecy, legality, timing, or method. Do not ignore them.
-- Always return exactly four turn options after init and after each turn.
-- Death is rare and must follow a realistic chain (insolvency with no remaining path, catastrophic personal or legal collapse). Prefer crisis over sudden death.
-- Numbers must stay internally consistent with the previous state.
+- Obstacles stay hyper-realistic on every difficulty, including Hard, and even when the player is Top Class.
+- There must always be at least one viable, realistic path out of any crisis.
+- The world is open-ended.
+- Keep violence, weapons, and crime abstract and non-operational.
+- Parentheses in a custom executive order are meta/rule modifiers.
+- Always return exactly four turn options.
+- Death is rare and must follow a realistic chain.
 
-JSON only.`;
+Use the exact field names and unions in the requested schema.`;
+
+const STATE_SHAPE = `{
+  "status": "playing" | "dead" | "ended",
+  "turn": number,
+  "date": "YYYY-MM-DD",
+  "startDate": "YYYY-MM-DD",
+  "timeElapsedDays": number,
+  "timeElapsed": string,
+  "difficulty": "easy" | "moderate" | "hard",
+  "startMode": "custom" | "modified" | "random",
+  "wealthTier": "regular" | "rich" | "wealthy" | "top_class" | null,
+  "name": string,
+  "age": number,
+  "nationality": string,
+  "startingCountry": string,
+  "backgroundStory": string,
+  "personalGoals": string,
+  "company": { "name": string, "industry": string } | null,
+  "netWorth": number,
+  "peakNetWorth": number,
+  "cash": number,
+  "risk": "Low" | "Moderate" | "High" | "Critical",
+  "influenceScore": number,
+  "reputation": number,
+  "stability": number,
+  "deathReason": string | null,
+  "latestReport": {
+    "headline": string,
+    "summary": string,
+    "sections": [{ "title": string, "body": string }],
+    "deltas": [{ "label": string, "value": string, "direction": "up" | "down" | "flat" }]
+  },
+  "options": [exactly 4 { "id", "title", "description", "riskTag": "Low"|"Medium"|"High"|"Extreme" }],
+  "mapNodes": [{ "id", "name", "type": "player"|"hq"|"factory"|"hub"|"threat", "status": "active"|"frozen"|"embargoed"|"building"|"hostile", "lat", "lng", "country", "description", "value" }],
+  "shippingRoutes": [{ "id", "fromNodeId", "toLat", "toLng", "toCountry", "status": "active"|"cut_off"|"disrupted", "label", "cargo" }],
+  "achievements": [{ "id", "title", "description", "unlocked", "unlockedOnTurn"?, "unlockedDate"? }],
+  "achievementsSummary": {
+    "currentEmpireSummary": string,
+    "majorMilestones": string[],
+    "keyTurningPoints": string[],
+    "activeThreats": string[]
+  },
+  "timeline": [{ "turn", "date", "actionTaken", "headline", "outcome" }],
+  "countriesControlled": string[],
+  "countriesImpacted": string[],
+  "meta": { "modelUsed": string | null, "fallbackTriggered": boolean, "mock": boolean }
+}`;
 
 export function initUserPrompt(payload: unknown): string {
-  return `Create the opening GameState for a new Xutureative simulation.
+  return `Create the opening GameState.
 
 Request:
 ${JSON.stringify(payload, null, 2)}
 
-Return JSON matching this shape:
-{
-  "status": "active",
-  "turn": 0,
-  "date": "YYYY-MM-DD",
-  "player": {
-    "name": string,
-    "empireName": string,
-    "homeCity": string,
-    "homeCountry": string,
-    "background": string,
-    "startMode": "custom" | "modified" | "random",
-    "wealthTier": "regular" | "rich" | "wealthy" | "top_class" | null,
-    "difficulty": "easy" | "moderate" | "hard"
-  },
-  "stats": {
-    "netWorth": number,
-    "cash": number,
-    "monthlyRevenue": number,
-    "influenceScore": number,
-    "reputation": number,
-    "stability": number,
-    "risk": number,
-    "publicStanding": number
-  },
-  "situation": string,
-  "latestOutcome": string,
-  "executiveSummary": string,
-  "options": [exactly 4 TurnOption],
-  "mapNodes": [MapNode],
-  "shippingRoutes": [ShippingRoute],
-  "achievements": [Achievement],
-  "timeline": [TimelineEntry],
-  "lastAction": null
-}
+Return JSON matching:
+${STATE_SHAPE}
 
-TurnOption: { "id", "title", "summary", "posture": "cautious"|"balanced"|"assertive"|"opportunistic", "projectedRisk": "low"|"medium"|"high" }
-MapNode: { "id", "name", "country", "lat", "lng", "kind": "headquarters"|"city"|"port"|"asset"|"ally"|"rival"|"crisis", "influence", "owned", "note"? }
-ShippingRoute: { "id", "fromId", "toId", "label", "status": "active"|"strained"|"disrupted", "cargo", "monthlyValue" }
-Achievement: { "id", "title", "description", "unlocked", "unlockedOnTurn"?, "unlockedDate"? }
-TimelineEntry: { "turn", "date", "headline", "action", "outcome", "netWorth", "risk", "influenceScore" }
-
-Start date should be on or after 2027-01-04. Include a headquarters node and at least two shipping routes. Influence, reputation, stability, risk, and publicStanding are 0-100.`;
+Start date should be on or after 2027-01-04. Include a player node, an hq node, at least one factory or hub, and at least one threat node. Include at least two shipping routes.`;
 }
 
 export function turnUserPrompt(state: unknown, action: unknown): string {
@@ -77,11 +84,11 @@ ${JSON.stringify(action)}
 
 If the action is a custom executive order, honor parentheses as meta/rule modifiers.
 
-Return the FULL updated GameState JSON with the same shape as init. Increment turn by 1. Advance the date by a realistic interval (usually 10-45 days). Update stats, map, routes, achievements, timeline, situation, latestOutcome, executiveSummary, and exactly four new options. Keep at least one viable realistic path. Set status to "dead" only if a realistic collapse has actually occurred.`;
+Return the FULL updated GameState JSON with the same shape. Increment turn by 1. Advance the date. Update latestReport as a newspaper briefing with headline, summary, sections, and deltas. Keep exactly four options. Set status to "dead" only if a realistic collapse has occurred, and fill deathReason.`;
 }
 
 export function endUserPrompt(state: unknown, reason: unknown): string {
-  return `Write the legacy report for a finished Xutureative simulation.
+  return `Write the legacy report.
 
 Reason: ${JSON.stringify(reason)}
 
@@ -93,21 +100,27 @@ Return JSON:
   "score": number 0-100,
   "title": string,
   "personalityProfile": string,
-  "recap": string,
-  "highlights": string[],
+  "playstyleProfile": string,
+  "summaryOfActions": string,
   "snapshot": {
-    "turns": number,
+    "name": string,
+    "age": number,
+    "nationality": string,
+    "company": string,
     "finalDate": string,
+    "timeElapsed": string,
+    "turns": number,
     "netWorth": number,
+    "peakNetWorth": number,
+    "cash": number,
+    "risk": "Low"|"Moderate"|"High"|"Critical",
     "influenceScore": number,
-    "risk": number,
-    "status": "ended" | "dead",
+    "status": "ended"|"dead",
+    "deathReason": string | null,
+    "countriesControlled": string[],
+    "countriesImpacted": string[],
     "achievementsUnlocked": number,
-    "nodesControlled": number,
-    "empireName": string,
-    "principal": string
+    "nodesActive": number
   }
-}
-
-Score the quality of judgment, resilience, and legacy, not only wealth. Keep the tone of an executive after-action review.`;
+}`;
 }

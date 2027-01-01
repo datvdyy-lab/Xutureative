@@ -1,6 +1,6 @@
 import { STORAGE_KEY } from "@/lib/constants";
 import { normalizeEndReport, normalizeGameState } from "@/lib/state";
-import type { ApiMeta, EndReport, GameState, SessionRecord } from "@/types/game";
+import type { EndReport, GameState, SessionRecord } from "@/types/game";
 
 const listeners = new Set<() => void>();
 
@@ -39,23 +39,15 @@ export function parseSession(raw: string | null): SessionRecord | null {
     const report = parsed.report
       ? normalizeEndReport(parsed.report, state)
       : null;
-    return { state, report, meta: parsed.meta ?? null };
+    return { state, report };
   } catch {
     return null;
   }
 }
 
-export function loadSession(): SessionRecord | null {
-  return parseSession(getSessionSnapshot());
-}
-
-export function saveSession(
-  state: GameState,
-  report: EndReport | null,
-  meta: ApiMeta | null,
-): void {
+export function saveSession(state: GameState, report: EndReport | null): void {
   if (typeof window === "undefined") return;
-  const record: SessionRecord = { state, report, meta };
+  const record: SessionRecord = { state, report };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
   emit();
 }

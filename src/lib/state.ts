@@ -1,5 +1,5 @@
 import { START_DATE } from "@/lib/constants";
-import { clamp } from "@/lib/format";
+import { clamp, daysBetween, formatElapsed } from "@/lib/format";
 import {
   asArray,
   asBoolean,
@@ -9,15 +9,19 @@ import {
 } from "@/lib/json";
 import type {
   Achievement,
+  AchievementsSummary,
+  Company,
   Difficulty,
   EndReport,
+  GameMeta,
   GameState,
-  GameStats,
-  LifeStatus,
+  GameStatus,
+  LatestReport,
   MapNode,
-  NodeKind,
-  OptionPosture,
-  PlayerProfile,
+  NodeStatus,
+  NodeType,
+  OptionRiskTag,
+  ReportDelta,
   RiskLevel,
   RouteStatus,
   ShippingRoute,
@@ -27,24 +31,18 @@ import type {
   WealthTier,
 } from "@/types/game";
 
-const NODE_KINDS: NodeKind[] = [
-  "headquarters",
-  "city",
-  "port",
-  "asset",
-  "ally",
-  "rival",
-  "crisis",
+const STATUSES: GameStatus[] = ["playing", "dead", "ended"];
+const RISKS: RiskLevel[] = ["Low", "Moderate", "High", "Critical"];
+const NODE_TYPES: NodeType[] = ["player", "hq", "factory", "hub", "threat"];
+const NODE_STATUSES: NodeStatus[] = [
+  "active",
+  "frozen",
+  "embargoed",
+  "building",
+  "hostile",
 ];
-const ROUTE_STATUSES: RouteStatus[] = ["active", "strained", "disrupted"];
-const POSTURES: OptionPosture[] = [
-  "cautious",
-  "balanced",
-  "assertive",
-  "opportunistic",
-];
-const RISKS: RiskLevel[] = ["low", "medium", "high"];
-const STATUSES: LifeStatus[] = ["active", "dead", "ended"];
+const ROUTE_STATUSES: RouteStatus[] = ["active", "cut_off", "disrupted"];
+const OPTION_RISKS: OptionRiskTag[] = ["Low", "Medium", "High", "Extreme"];
 const MODES: StartMode[] = ["custom", "modified", "random"];
 const TIERS: WealthTier[] = ["regular", "rich", "wealthy", "top_class"];
 const DIFFS: Difficulty[] = ["easy", "moderate", "hard"];
@@ -55,13 +53,8 @@ function pick<T extends string>(value: unknown, allowed: T[], fallback: T): T {
     : fallback;
 }
 
-export function syncDerived(state: GameState): GameState {
-  return {
-    ...state,
-    netWorth: state.stats.netWorth,
-    risk: state.stats.risk,
-    influenceScore: state.stats.influenceScore,
-  };
+export function defaultMeta(): GameMeta {
+  return { modelUsed: null, fallbackTriggered: false, mock: true };
 }
 
 export function defaultAchievements(): Achievement[] {
@@ -89,19 +82,19 @@ export function defaultAchievements(): Achievement[] {
     {
       id: "quiet-hands",
       title: "Quiet Hands",
-      description: "Finish a turn with risk at or below 25.",
+      description: "Finish a turn with risk at Low.",
       unlocked: false,
     },
     {
       id: "continental",
       title: "Continental",
-      description: "Hold influence in four or more nodes.",
+      description: "Control or impact four or more countries.",
       unlocked: false,
     },
     {
       id: "crisis-desk",
       title: "Crisis Desk",
-      description: "Survive a turn that opened above 70 risk.",
+      description: "Survive a turn that opened at High or Critical risk.",
       unlocked: false,
     },
     {
@@ -111,7 +104,7 @@ export function defaultAchievements(): Achievement[] {
       unlocked: false,
     },
     {
-      id: "decade-watch",
+      id: "long-watch",
       title: "Long Watch",
       description: "Complete eight turns without ending the desk.",
       unlocked: false,
@@ -119,58 +112,45 @@ export function defaultAchievements(): Achievement[] {
   ];
 }
 
-function normalizeStats(raw: unknown, fallback?: GameStats): GameStats {
-  const data = asRecord(raw);
-  const base = fallback ?? {
-    netWorth: 0,
-    cash: 0,
-    monthlyRevenue: 0,
-    influenceScore: 10,
-    reputation: 50,
-    stability: 60,
-    risk: 20,
-    publicStanding: 50,
-  };
+export function emptySummary(): AchievementsSummary {
   return {
-    netWorth: asNumber(data.netWorth, base.netWorth),
-    cash: asNumber(data.cash, base.cash),
-    monthlyRevenue: asNumber(data.monthlyRevenue, base.monthlyRevenue),
-    influenceScore: clamp(asNumber(data.influenceScore, base.influenceScore), 0, 100),
-    reputation: clamp(asNumber(data.reputation, base.reputation), 0, 100),
-    stability: clamp(asNumber(data.stability, base.stability), 0, 100),
-    risk: clamp(asNumber(data.risk, base.risk), 0, 100),
-    publicStanding: clamp(asNumber(data.publicStanding, base.publicStanding), 0, 100),
+    currentEmpireSummary: "",
+    majorMilestones: [],
+    keyTurningPoints: [],
+    activeThreats: [],
   };
 }
 
-function normalizePlayer(raw: unknown, fallback?: PlayerProfile): PlayerProfile {
-  const data = asRecord(raw);
-  const base = fallback ?? {
-    name: "Principal",
-    empireName: "Unnamed House",
-    homeCity: "Singapore",
-    homeCountry: "Singapore",
-    background: "A private operator entering a crowded board.",
-    startMode: "random" as const,
-    wealthTier: "rich" as const,
-    difficulty: "moderate" as const,
-  };
-  const wealth = data.wealthTier;
-  return {
-    name: asString(data.name, base.name).slice(0, 80) || base.name,
-    empireName: asString(data.empireName, base.empireName).slice(0, 80) || base.empireName,
-    homeCity: asString(data.homeCity, base.homeCity).slice(0, 80) || base.homeCity,
-    homeCountry:
-      asString(data.homeCountry, base.homeCountry).slice(0, 80) || base.homeCountry,
-    background:
-      asString(data.background, base.background).slice(0, 400) || base.background,
-    startMode: pick(data.startMode, MODES, base.startMode),
-    wealthTier:
-      wealth === null
-        ? null
-        : pick(wealth, TIERS, base.wealthTier ?? "rich"),
-    difficulty: pick(data.difficulty, DIFFS, base.difficulty),
-  };
+export function ensureFourOptions(options: TurnOption[]): TurnOption[] {
+  const next = options.slice(0, 4);
+  const fillers: TurnOption[] = [
+    {
+      id: "opt-hold",
+      title: "Hold the book",
+      description: "Keep current positions, review counterparties, and wait for cleaner information.",
+      riskTag: "Low",
+    },
+    {
+      id: "opt-audit",
+      title: "Commission a quiet audit",
+      description: "Ask counsel and finance to test liquidity, covenants, and political exposure.",
+      riskTag: "Low",
+    },
+    {
+      id: "opt-ally",
+      title: "Call a trusted counterpart",
+      description: "Use an existing relationship to test whether a joint position is available.",
+      riskTag: "Medium",
+    },
+    {
+      id: "opt-expand",
+      title: "Advance one live file",
+      description: "Move a single commercial opportunity forward without opening a second front.",
+      riskTag: "Medium",
+    },
+  ];
+  while (next.length < 4) next.push(fillers[next.length]);
+  return next;
 }
 
 function normalizeNode(raw: unknown, index: number): MapNode | null {
@@ -181,29 +161,31 @@ function normalizeNode(raw: unknown, index: number): MapNode | null {
   return {
     id: asString(data.id, `node-${index}`),
     name: asString(data.name, `Node ${index + 1}`),
-    country: asString(data.country, "Unknown"),
+    type: pick(data.type, NODE_TYPES, "hub"),
+    status: pick(data.status, NODE_STATUSES, "active"),
     lat: clamp(lat, -85, 85),
     lng: clamp(lng, -180, 180),
-    kind: pick(data.kind, NODE_KINDS, "city"),
-    influence: clamp(asNumber(data.influence, 10), 0, 100),
-    owned: asBoolean(data.owned, false),
-    note: asString(data.note) || undefined,
+    country: asString(data.country, "Unknown"),
+    description: asString(data.description, ""),
+    value: asNumber(data.value, 0),
   };
 }
 
 function normalizeRoute(raw: unknown, index: number): ShippingRoute | null {
   const data = asRecord(raw);
-  const fromId = asString(data.fromId);
-  const toId = asString(data.toId);
-  if (!fromId || !toId) return null;
+  const fromNodeId = asString(data.fromNodeId);
+  const toLat = asNumber(data.toLat, Number.NaN);
+  const toLng = asNumber(data.toLng, Number.NaN);
+  if (!fromNodeId || !Number.isFinite(toLat) || !Number.isFinite(toLng)) return null;
   return {
     id: asString(data.id, `route-${index}`),
-    fromId,
-    toId,
-    label: asString(data.label, "Trade lane"),
+    fromNodeId,
+    toLat: clamp(toLat, -85, 85),
+    toLng: clamp(toLng, -180, 180),
+    toCountry: asString(data.toCountry, "Unknown"),
     status: pick(data.status, ROUTE_STATUSES, "active"),
+    label: asString(data.label, "Trade lane"),
     cargo: asString(data.cargo, "Mixed cargo"),
-    monthlyValue: Math.max(0, asNumber(data.monthlyValue, 0)),
   };
 }
 
@@ -212,140 +194,207 @@ function normalizeOption(raw: unknown, index: number): TurnOption {
   return {
     id: asString(data.id, `opt-${index + 1}`),
     title: asString(data.title, `Option ${index + 1}`),
-    summary: asString(data.summary, "A measured course of action."),
-    posture: pick(data.posture, POSTURES, "balanced"),
-    projectedRisk: pick(data.projectedRisk, RISKS, "medium"),
+    description: asString(data.description, asString(data.summary, "A measured course of action.")),
+    riskTag: pick(data.riskTag, OPTION_RISKS, "Medium"),
   };
 }
 
-function normalizeAchievement(raw: unknown, index: number): Achievement {
+function normalizeReport(raw: unknown, fallback?: LatestReport): LatestReport {
+  const data = asRecord(raw);
+  const sections = asArray(data.sections).map((item) => {
+    const section = asRecord(item);
+    return {
+      title: asString(section.title, "Note"),
+      body: asString(section.body, asString(section.text, "")),
+    };
+  }).filter((section) => section.body);
+  const deltas = asArray(data.deltas).map((item) => {
+    const delta = asRecord(item);
+    const direction = delta.direction === "up" || delta.direction === "down" || delta.direction === "flat"
+      ? delta.direction
+      : "flat";
+    return {
+      label: asString(delta.label, "Change"),
+      value: asString(delta.value, String(delta.value ?? "")),
+      direction,
+    } satisfies ReportDelta;
+  });
+  return {
+    headline: asString(data.headline, fallback?.headline ?? "Desk opens"),
+    summary: asString(data.summary, fallback?.summary ?? ""),
+    sections: sections.length ? sections : fallback?.sections ?? [],
+    deltas: deltas.length ? deltas : fallback?.deltas ?? [],
+  };
+}
+
+function normalizeSummary(raw: unknown, fallback?: AchievementsSummary): AchievementsSummary {
+  const data = asRecord(raw);
+  const list = (value: unknown, prior: string[]) => {
+    const items = asArray(value).map((item) => asString(item)).filter(Boolean);
+    return items.length ? items : prior;
+  };
+  return {
+    currentEmpireSummary: asString(
+      data.currentEmpireSummary,
+      fallback?.currentEmpireSummary ?? "",
+    ),
+    majorMilestones: list(data.majorMilestones, fallback?.majorMilestones ?? []),
+    keyTurningPoints: list(data.keyTurningPoints, fallback?.keyTurningPoints ?? []),
+    activeThreats: list(data.activeThreats, fallback?.activeThreats ?? []),
+  };
+}
+
+function normalizeCompany(raw: unknown, fallback: Company | null): Company | null {
+  if (raw === null) return null;
+  const data = asRecord(raw);
+  const name = asString(data.name, fallback?.name ?? "");
+  const industry = asString(data.industry, fallback?.industry ?? "");
+  if (!name && !industry) return fallback;
+  return { name: name || "Unnamed company", industry: industry || "Diversified" };
+}
+
+function normalizeMeta(raw: unknown, fallback?: GameMeta): GameMeta {
   const data = asRecord(raw);
   return {
-    id: asString(data.id, `ach-${index}`),
-    title: asString(data.title, "Untitled badge"),
-    description: asString(data.description, ""),
-    unlocked: asBoolean(data.unlocked, false),
-    unlockedOnTurn:
-      data.unlockedOnTurn === undefined
-        ? undefined
-        : asNumber(data.unlockedOnTurn, 0),
-    unlockedDate: asString(data.unlockedDate) || undefined,
+    modelUsed:
+      data.modelUsed === null
+        ? null
+        : asString(data.modelUsed, fallback?.modelUsed ?? "") || fallback?.modelUsed || null,
+    fallbackTriggered: asBoolean(data.fallbackTriggered, fallback?.fallbackTriggered ?? false),
+    mock: asBoolean(data.mock, fallback?.mock ?? false),
   };
 }
 
-function normalizeTimeline(raw: unknown, index: number): TimelineEntry {
-  const data = asRecord(raw);
+export function syncElapsed(state: GameState): GameState {
+  const days = daysBetween(state.startDate, state.date);
   return {
-    turn: asNumber(data.turn, index),
-    date: asString(data.date, START_DATE),
-    headline: asString(data.headline, "Desk note"),
-    action: asString(data.action, ""),
-    outcome: asString(data.outcome, ""),
-    netWorth: asNumber(data.netWorth, 0),
-    risk: asNumber(data.risk, 0),
-    influenceScore: asNumber(data.influenceScore, 0),
+    ...state,
+    timeElapsedDays: days,
+    timeElapsed: formatElapsed(days),
+    peakNetWorth: Math.max(state.peakNetWorth, state.netWorth),
   };
 }
 
-export function ensureFourOptions(options: TurnOption[]): TurnOption[] {
-  const next = options.slice(0, 4);
-  const fillers: TurnOption[] = [
-    {
-      id: "opt-hold",
-      title: "Hold the book",
-      summary: "Keep current positions, review counterparties, and wait for cleaner information.",
-      posture: "cautious",
-      projectedRisk: "low",
-    },
-    {
-      id: "opt-audit",
-      title: "Commission a quiet audit",
-      summary: "Ask counsel and finance to test liquidity, covenants, and political exposure.",
-      posture: "cautious",
-      projectedRisk: "low",
-    },
-    {
-      id: "opt-ally",
-      title: "Call a trusted counterpart",
-      summary: "Use an existing relationship to test whether a joint position is available.",
-      posture: "balanced",
-      projectedRisk: "medium",
-    },
-    {
-      id: "opt-expand",
-      title: "Advance one live file",
-      summary: "Move a single commercial opportunity forward without opening a second front.",
-      posture: "assertive",
-      projectedRisk: "medium",
-    },
-  ];
-  while (next.length < 4) {
-    next.push(fillers[next.length]);
-  }
-  return next;
-}
-
-export function normalizeGameState(
-  raw: unknown,
-  fallback?: GameState,
-): GameState {
+export function normalizeGameState(raw: unknown, fallback?: GameState): GameState {
   const data = asRecord(raw);
-  const stats = normalizeStats(data.stats ?? data, fallback?.stats);
-  const player = normalizePlayer(data.player ?? data, fallback?.player);
+  const startDate = asString(data.startDate, fallback?.startDate ?? START_DATE);
+  const date = asString(data.date, fallback?.date ?? startDate);
   const nodes = asArray(data.mapNodes)
     .map(normalizeNode)
     .filter((node): node is MapNode => Boolean(node));
   const routes = asArray(data.shippingRoutes)
     .map(normalizeRoute)
     .filter((route): route is ShippingRoute => Boolean(route));
-  const options = ensureFourOptions(
-    asArray(data.options).map((item, index) => normalizeOption(item, index)),
-  );
-  const achievements = asArray(data.achievements).map(normalizeAchievement);
-  const timeline = asArray(data.timeline).map(normalizeTimeline);
+  const achievements = asArray(data.achievements).map((item, index) => {
+    const achievement = asRecord(item);
+    return {
+      id: asString(achievement.id, `ach-${index}`),
+      title: asString(achievement.title, "Untitled badge"),
+      description: asString(achievement.description, ""),
+      unlocked: asBoolean(achievement.unlocked, false),
+      unlockedOnTurn:
+        achievement.unlockedOnTurn === undefined
+          ? undefined
+          : asNumber(achievement.unlockedOnTurn, 0),
+      unlockedDate: asString(achievement.unlockedDate) || undefined,
+    } satisfies Achievement;
+  });
+  const timeline = asArray(data.timeline).map((item, index) => {
+    const entry = asRecord(item);
+    return {
+      turn: asNumber(entry.turn, index),
+      date: asString(entry.date, date),
+      actionTaken: asString(entry.actionTaken, asString(entry.action, "")),
+      headline: asString(entry.headline, "Desk note"),
+      outcome: asString(entry.outcome, ""),
+    } satisfies TimelineEntry;
+  });
 
+  const netWorth = asNumber(data.netWorth, fallback?.netWorth ?? 0);
   const state: GameState = {
-    version: 1,
-    status: pick(data.status, STATUSES, fallback?.status ?? "active"),
+    status: pick(data.status, STATUSES, fallback?.status ?? "playing"),
     turn: Math.max(0, Math.round(asNumber(data.turn, fallback?.turn ?? 0))),
-    date: asString(data.date, fallback?.date ?? START_DATE),
-    player,
-    stats,
-    situation: asString(data.situation, fallback?.situation ?? ""),
-    latestOutcome: asString(data.latestOutcome, fallback?.latestOutcome ?? ""),
-    executiveSummary: asString(
-      data.executiveSummary,
-      fallback?.executiveSummary ?? "",
+    date,
+    startDate,
+    timeElapsedDays: asNumber(data.timeElapsedDays, fallback?.timeElapsedDays ?? 0),
+    timeElapsed: asString(data.timeElapsed, fallback?.timeElapsed ?? "0 days"),
+    difficulty: pick(data.difficulty, DIFFS, fallback?.difficulty ?? "moderate"),
+    startMode: pick(data.startMode, MODES, fallback?.startMode ?? "random"),
+    wealthTier:
+      data.wealthTier === null
+        ? null
+        : pick(data.wealthTier, TIERS, fallback?.wealthTier ?? "rich"),
+    name: asString(data.name, fallback?.name ?? "Principal").slice(0, 80),
+    age: clamp(Math.round(asNumber(data.age, fallback?.age ?? 38)), 18, 99),
+    nationality: asString(data.nationality, fallback?.nationality ?? "Singapore"),
+    startingCountry: asString(
+      data.startingCountry,
+      fallback?.startingCountry ?? "Singapore",
     ),
-    options,
+    backgroundStory: asString(data.backgroundStory, fallback?.backgroundStory ?? ""),
+    personalGoals: asString(data.personalGoals, fallback?.personalGoals ?? ""),
+    company: normalizeCompany(data.company, fallback?.company ?? null),
+    netWorth,
+    peakNetWorth: Math.max(
+      asNumber(data.peakNetWorth, fallback?.peakNetWorth ?? netWorth),
+      netWorth,
+    ),
+    cash: asNumber(data.cash, fallback?.cash ?? 0),
+    risk: pick(data.risk, RISKS, fallback?.risk ?? "Moderate"),
+    influenceScore: clamp(
+      asNumber(data.influenceScore, fallback?.influenceScore ?? 10),
+      0,
+      100,
+    ),
+    reputation: clamp(asNumber(data.reputation, fallback?.reputation ?? 50), 0, 100),
+    stability: clamp(asNumber(data.stability, fallback?.stability ?? 60), 0, 100),
+    deathReason:
+      data.deathReason === null
+        ? null
+        : asString(data.deathReason, fallback?.deathReason ?? "") || null,
+    latestReport: normalizeReport(data.latestReport, fallback?.latestReport),
+    options: ensureFourOptions(
+      asArray(data.options).map((item, index) => normalizeOption(item, index)),
+    ),
     mapNodes: nodes.length ? nodes : fallback?.mapNodes ?? [],
     shippingRoutes: routes.length ? routes : fallback?.shippingRoutes ?? [],
     achievements: achievements.length
       ? achievements
       : fallback?.achievements ?? defaultAchievements(),
+    achievementsSummary: normalizeSummary(
+      data.achievementsSummary,
+      fallback?.achievementsSummary,
+    ),
     timeline: timeline.length ? timeline : fallback?.timeline ?? [],
-    lastAction:
-      data.lastAction === null
-        ? null
-        : asString(data.lastAction, fallback?.lastAction ?? "") || null,
-    netWorth: stats.netWorth,
-    risk: stats.risk,
-    influenceScore: stats.influenceScore,
+    countriesControlled: asArray(data.countriesControlled)
+      .map((item) => asString(item))
+      .filter(Boolean),
+    countriesImpacted: asArray(data.countriesImpacted)
+      .map((item) => asString(item))
+      .filter(Boolean),
+    meta: normalizeMeta(data.meta, fallback?.meta),
   };
 
-  if (state.stats.risk >= 100 && state.status === "active") {
-    state.status = "dead";
+  if (!state.countriesControlled.length) {
+    state.countriesControlled = fallback?.countriesControlled ?? [state.startingCountry];
   }
-  return syncDerived(state);
+  if (!state.countriesImpacted.length) {
+    state.countriesImpacted = fallback?.countriesImpacted ?? [state.startingCountry];
+  }
+  if (state.risk === "Critical" && state.status === "playing" && state.netWorth <= 0) {
+    state.status = "dead";
+    state.deathReason = state.deathReason ?? "The book is insolvent and no remaining path can clear the obligations.";
+  }
+  return syncElapsed(state);
 }
 
 export function normalizeEndReport(raw: unknown, state: GameState): EndReport {
   const data = asRecord(raw);
   const snapshot = asRecord(data.snapshot);
-  const highlights = asArray(data.highlights)
-    .map((item) => asString(item))
-    .filter(Boolean)
-    .slice(0, 6);
+  const list = (value: unknown, fallback: string[]) => {
+    const items = asArray(value).map((item) => asString(item)).filter(Boolean);
+    return items.length ? items : fallback;
+  };
   return {
     score: clamp(Math.round(asNumber(data.score, 50)), 0, 100),
     title: asString(data.title, "Closed desk"),
@@ -353,34 +402,47 @@ export function normalizeEndReport(raw: unknown, state: GameState): EndReport {
       data.personalityProfile,
       "A principal whose record is still being written.",
     ),
-    recap: asString(data.recap, state.executiveSummary || state.latestOutcome),
-    highlights: highlights.length
-      ? highlights
-      : state.timeline.slice(-3).map((entry) => entry.headline),
+    playstyleProfile: asString(
+      data.playstyleProfile,
+      "The desk mixed caution with selective expansion.",
+    ),
+    summaryOfActions: asString(
+      data.summaryOfActions,
+      state.timeline.map((entry) => entry.actionTaken).filter(Boolean).join(" "),
+    ),
     snapshot: {
-      turns: asNumber(snapshot.turns, state.turn),
+      name: asString(snapshot.name, state.name),
+      age: asNumber(snapshot.age, state.age),
+      nationality: asString(snapshot.nationality, state.nationality),
+      company: asString(snapshot.company, state.company?.name ?? "Private desk"),
       finalDate: asString(snapshot.finalDate, state.date),
-      netWorth: asNumber(snapshot.netWorth, state.stats.netWorth),
-      influenceScore: asNumber(snapshot.influenceScore, state.stats.influenceScore),
-      risk: asNumber(snapshot.risk, state.stats.risk),
+      timeElapsed: asString(snapshot.timeElapsed, state.timeElapsed),
+      turns: asNumber(snapshot.turns, state.turn),
+      netWorth: asNumber(snapshot.netWorth, state.netWorth),
+      peakNetWorth: asNumber(snapshot.peakNetWorth, state.peakNetWorth),
+      cash: asNumber(snapshot.cash, state.cash),
+      risk: pick(snapshot.risk, RISKS, state.risk),
+      influenceScore: asNumber(snapshot.influenceScore, state.influenceScore),
       status: pick(snapshot.status, STATUSES, state.status),
+      deathReason:
+        snapshot.deathReason === null
+          ? null
+          : asString(snapshot.deathReason, state.deathReason ?? "") || state.deathReason,
+      countriesControlled: list(snapshot.countriesControlled, state.countriesControlled),
+      countriesImpacted: list(snapshot.countriesImpacted, state.countriesImpacted),
       achievementsUnlocked: asNumber(
         snapshot.achievementsUnlocked,
         state.achievements.filter((item) => item.unlocked).length,
       ),
-      nodesControlled: asNumber(
-        snapshot.nodesControlled,
-        state.mapNodes.filter((node) => node.owned).length,
+      nodesActive: asNumber(
+        snapshot.nodesActive,
+        state.mapNodes.filter((node) => node.status === "active").length,
       ),
-      empireName: asString(snapshot.empireName, state.player.empireName),
-      principal: asString(snapshot.principal, state.player.name),
     },
   };
 }
 
-export function applyAchievementUnlocks(state: GameState): GameState {
-  const owned = state.mapNodes.filter((node) => node.owned || node.influence >= 40).length;
-  const activeRoutes = state.shippingRoutes.filter((route) => route.status === "active").length;
+export function applyAchievementUnlocks(state: GameState, openedAtRisk?: RiskLevel): GameState {
   const unlock = (id: string) => {
     const item = state.achievements.find((achievement) => achievement.id === id);
     if (item && !item.unlocked) {
@@ -389,13 +451,18 @@ export function applyAchievementUnlocks(state: GameState): GameState {
       item.unlockedDate = state.date;
     }
   };
-
+  const countries = new Set([...state.countriesControlled, ...state.countriesImpacted]);
+  const activeRoutes = state.shippingRoutes.filter((route) => route.status === "active").length;
   if (state.turn >= 1) unlock("first-order");
   if (activeRoutes >= 3) unlock("shipping-book");
-  if (state.turn >= 1 && state.stats.risk <= 25) unlock("quiet-hands");
-  if (owned >= 4) unlock("continental");
-  if (state.stats.netWorth >= 100_000_000) unlock("nine-figures");
-  if (state.turn >= 8 && state.status === "active") unlock("decade-watch");
-
+  if (state.turn >= 1 && state.risk === "Low") unlock("quiet-hands");
+  if (countries.size >= 4) unlock("continental");
+  if (state.peakNetWorth >= 100_000_000) unlock("nine-figures");
+  if (state.turn >= 8 && state.status === "playing") unlock("long-watch");
+  if (openedAtRisk === "High" || openedAtRisk === "Critical") unlock("crisis-desk");
   return state;
+}
+
+export function attachMeta(state: GameState, meta: GameMeta): GameState {
+  return { ...state, meta };
 }

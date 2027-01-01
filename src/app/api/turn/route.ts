@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { MAX_CUSTOM_ORDER } from "@/lib/constants";
-import { mockTurn } from "@/lib/mock";
+import { mockTurn, withMeta } from "@/lib/mock";
 import { completeJson, hasApiKey, mockMeta } from "@/lib/openrouter";
 import { SYSTEM_PROMPT, turnUserPrompt } from "@/lib/prompts";
-import { applyAchievementUnlocks, normalizeGameState } from "@/lib/state";
+import { applyAchievementUnlocks, attachMeta, normalizeGameState } from "@/lib/state";
 import type { TurnAction, TurnRequest, TurnResponse } from "@/types/game";
 
 export const dynamic = "force-dynamic";
@@ -27,14 +27,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid turn request" }, { status: 400 });
     }
     const current = normalizeGameState(body.state);
-    if (current.status !== "active") {
-      return NextResponse.json({ error: "Simulation is no longer active" }, { status: 409 });
+    if (current.status !== "playing") {
+      return NextResponse.json({ error: "Simulation is no longer playing" }, { status: 409 });
     }
 
     if (!hasApiKey()) {
+      const meta = mockMeta();
       const payload: TurnResponse = {
-        state: mockTurn(current, action),
-        meta: mockMeta(),
+        state: withMeta(mockTurn(current, action), true, null, false),
+        meta,
       };
       return NextResponse.json(payload);
     }
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
       SYSTEM_PROMPT,
       turnUserPrompt(current, action),
     );
-    const state = applyAchievementUnlocks(normalizeGameState(data, current));
+    const state = attachMeta(applyAchievementUnlocks(normalizeGameState(data, current)), meta);
     if (state.turn <= current.turn) state.turn = current.turn + 1;
     const payload: TurnResponse = { state, meta };
     return NextResponse.json(payload);

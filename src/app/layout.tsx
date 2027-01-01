@@ -23,7 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${jetbrains.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#f7f7f5] font-sans text-zinc-950">
+      <body className="desk-bg min-h-full font-sans text-ink">
         {children}
       </body>
     </html>

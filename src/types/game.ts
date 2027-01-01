@@ -1,47 +1,66 @@
 export type Difficulty = "easy" | "moderate" | "hard";
 export type StartMode = "custom" | "modified" | "random";
 export type WealthTier = "regular" | "rich" | "wealthy" | "top_class";
-export type LifeStatus = "active" | "dead" | "ended";
-export type NodeKind =
-  | "headquarters"
-  | "city"
-  | "port"
-  | "asset"
-  | "ally"
-  | "rival"
-  | "crisis";
-export type RouteStatus = "active" | "strained" | "disrupted";
-export type OptionPosture = "cautious" | "balanced" | "assertive" | "opportunistic";
-export type RiskLevel = "low" | "medium" | "high";
+export type GameStatus = "playing" | "dead" | "ended";
+export type RiskLevel = "Low" | "Moderate" | "High" | "Critical";
+export type NodeType = "player" | "hq" | "factory" | "hub" | "threat";
+export type NodeStatus = "active" | "frozen" | "embargoed" | "building" | "hostile";
+export type RouteStatus = "active" | "cut_off" | "disrupted";
+export type OptionRiskTag = "Low" | "Medium" | "High" | "Extreme";
 
 export interface MapNode {
   id: string;
   name: string;
-  country: string;
+  type: NodeType;
+  status: NodeStatus;
   lat: number;
   lng: number;
-  kind: NodeKind;
-  influence: number;
-  owned: boolean;
-  note?: string;
+  country: string;
+  description: string;
+  value: number;
 }
 
 export interface ShippingRoute {
   id: string;
-  fromId: string;
-  toId: string;
-  label: string;
+  fromNodeId: string;
+  toLat: number;
+  toLng: number;
+  toCountry: string;
   status: RouteStatus;
+  label: string;
   cargo: string;
-  monthlyValue: number;
 }
 
 export interface TurnOption {
   id: string;
   title: string;
+  description: string;
+  riskTag: OptionRiskTag;
+}
+
+export interface ReportSection {
+  title: string;
+  body: string;
+}
+
+export interface ReportDelta {
+  label: string;
+  value: string;
+  direction: "up" | "down" | "flat";
+}
+
+export interface LatestReport {
+  headline: string;
   summary: string;
-  posture: OptionPosture;
-  projectedRisk: RiskLevel;
+  sections: ReportSection[];
+  deltas: ReportDelta[];
+}
+
+export interface AchievementsSummary {
+  currentEmpireSummary: string;
+  majorMilestones: string[];
+  keyTurningPoints: string[];
+  activeThreats: string[];
 }
 
 export interface Achievement {
@@ -56,64 +75,69 @@ export interface Achievement {
 export interface TimelineEntry {
   turn: number;
   date: string;
+  actionTaken: string;
   headline: string;
-  action: string;
   outcome: string;
-  netWorth: number;
-  risk: number;
-  influenceScore: number;
 }
 
-export interface PlayerProfile {
+export interface Company {
   name: string;
-  empireName: string;
-  homeCity: string;
-  homeCountry: string;
-  background: string;
-  startMode: StartMode;
-  wealthTier: WealthTier | null;
-  difficulty: Difficulty;
+  industry: string;
 }
 
-export interface GameStats {
-  netWorth: number;
-  cash: number;
-  monthlyRevenue: number;
-  influenceScore: number;
-  reputation: number;
-  stability: number;
-  risk: number;
-  publicStanding: number;
+export interface GameMeta {
+  modelUsed: string | null;
+  fallbackTriggered: boolean;
+  mock: boolean;
 }
 
 export interface GameState {
-  version: 1;
-  status: LifeStatus;
+  status: GameStatus;
   turn: number;
   date: string;
-  player: PlayerProfile;
-  stats: GameStats;
-  situation: string;
-  latestOutcome: string;
-  executiveSummary: string;
+  startDate: string;
+  timeElapsedDays: number;
+  timeElapsed: string;
+  difficulty: Difficulty;
+  startMode: StartMode;
+  wealthTier: WealthTier | null;
+  name: string;
+  age: number;
+  nationality: string;
+  startingCountry: string;
+  backgroundStory: string;
+  personalGoals: string;
+  company: Company | null;
+  netWorth: number;
+  peakNetWorth: number;
+  cash: number;
+  risk: RiskLevel;
+  influenceScore: number;
+  reputation: number;
+  stability: number;
+  deathReason: string | null;
+  latestReport: LatestReport;
   options: TurnOption[];
   mapNodes: MapNode[];
   shippingRoutes: ShippingRoute[];
   achievements: Achievement[];
+  achievementsSummary: AchievementsSummary;
   timeline: TimelineEntry[];
-  lastAction: string | null;
-  netWorth: number;
-  risk: number;
-  influenceScore: number;
+  countriesControlled: string[];
+  countriesImpacted: string[];
+  meta: GameMeta;
 }
 
 export interface CustomStartInput {
   name: string;
-  empireName: string;
-  homeCity: string;
-  homeCountry: string;
-  background: string;
-  startingCapital: number;
+  age: number;
+  nationality: string;
+  startingCountry: string;
+  backgroundStory: string;
+  startingWealth: number;
+  companyName: string;
+  industry: string;
+  personalGoals: string;
 }
 
 export interface InitRequest {
@@ -137,54 +161,53 @@ export interface EndRequest {
   reason: "ended" | "dead";
 }
 
-export interface ApiMeta {
-  model: string | null;
-  usedFallback: boolean;
-  mock: boolean;
-  primaryModel: string;
-  fallbackModel: string;
-}
-
 export interface EndSnapshot {
-  turns: number;
+  name: string;
+  age: number;
+  nationality: string;
+  company: string;
   finalDate: string;
+  timeElapsed: string;
+  turns: number;
   netWorth: number;
+  peakNetWorth: number;
+  cash: number;
+  risk: RiskLevel;
   influenceScore: number;
-  risk: number;
-  status: LifeStatus;
+  status: GameStatus;
+  deathReason: string | null;
+  countriesControlled: string[];
+  countriesImpacted: string[];
   achievementsUnlocked: number;
-  nodesControlled: number;
-  empireName: string;
-  principal: string;
+  nodesActive: number;
 }
 
 export interface EndReport {
   score: number;
   title: string;
   personalityProfile: string;
-  recap: string;
-  highlights: string[];
+  playstyleProfile: string;
+  summaryOfActions: string;
   snapshot: EndSnapshot;
 }
 
 export interface InitResponse {
   state: GameState;
-  meta: ApiMeta;
+  meta: GameMeta;
 }
 
 export interface TurnResponse {
   state: GameState;
-  meta: ApiMeta;
+  meta: GameMeta;
 }
 
 export interface EndResponse {
   report: EndReport;
   state: GameState;
-  meta: ApiMeta;
+  meta: GameMeta;
 }
 
 export interface SessionRecord {
   state: GameState;
   report: EndReport | null;
-  meta: ApiMeta | null;
 }
